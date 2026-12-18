@@ -1,0 +1,610 @@
+{% extends "base.html" %}
+{% block title %}Supply Order — Maple Salon Co.{% endblock %}
+
+{% block content %}
+<div style="max-width: 760px; margin: 0 auto;">
+
+  <!-- ══════════════════════════════════════════
+       PAGE 1 — Select Salon
+  ══════════════════════════════════════════════ -->
+  <div class="page active" id="page-store">
+
+    <div class="mb-4">
+      <h5 class="fw-bold mb-1">Supply Order</h5>
+      <p class="text-muted small mb-0">Select your salon to begin a new supply order.</p>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label fw-semibold">Select Your Salon</label>
+      <div class="row g-2">
+        {% for store in stores %}
+        <div class="col-md-6">
+          <div class="card store-option shadow-sm h-100"
+               id="store-card-{{ store.id }}"
+               onclick="selectStore('{{ store.id }}', '{{ store.name }}', '{{ store.address }}')">
+            <div class="card-body d-flex align-items-start gap-3">
+              <div class="flex-grow-1">
+                <div class="fw-semibold">{{ store.name }}</div>
+                <div class="text-muted small mt-1">{{ store.address }}</div>
+              </div>
+              <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25"
+                      style="font-family:monospace;font-size:11px">#{{ store.id }}</span>
+                <i class="bi bi-check-circle-fill check-icon fs-5"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <button class="btn btn-dark px-4 mt-2" id="btn-continue" onclick="goToForm()" disabled>
+      Continue <i class="bi bi-arrow-right ms-1"></i>
+    </button>
+
+  </div>
+
+
+  <!-- ══════════════════════════════════════════
+       PAGE 2 — Order Form
+  ══════════════════════════════════════════════ -->
+  <div class="page" id="page-form">
+
+    <div class="d-flex align-items-center gap-3 mb-4">
+      <button class="btn btn-outline-secondary btn-sm" onclick="showPage('page-store')">
+        <i class="bi bi-arrow-left"></i>
+      </button>
+      <div>
+        <h5 class="fw-bold mb-0" id="form-heading">Supply Order</h5>
+        <p class="text-muted small mb-0">Enter quantities for items needed. Items left at 0 will be excluded.</p>
+      </div>
+    </div>
+
+    {#
+      Categories are rendered dynamically from the data, so any category the GM
+      creates through settings or import gets its own section automatically.
+      Previously these three sections were hardcoded, which meant an item in an
+      unlisted category rendered no input at all and crashed getOrderItems().
+    #}
+    {% set category_icons = {
+         "General Supplies": "bi-bag",
+         "Salon Supplies":   "bi-scissors",
+         "Printer Ink":      "bi-printer"
+       } %}
+
+    {% for category, items in products|sort(attribute="category")|groupby("category") %}
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white fw-semibold d-flex align-items-center gap-2">
+        <i class="bi {{ category_icons.get(category, 'bi-box') }} text-muted"></i> {{ category }}
+      </div>
+      <div class="card-body p-0">
+        {% for p in items %}
+        <div class="prod-row" id="row-{{ p.id }}">
+          <div class="prod-info">
+            <div class="prod-name">{{ p.name }}</div>
+            <span class="prod-vendor-badge {{ 'vendor-sams' if 'Sam' in p.vendor else 'vendor-amz' }}">{{ p.vendor }}</span>
+          </div>
+          <div class="qty-stepper">
+            <button type="button" onclick="changeQty({{ p.id }}, -1)">−</button>
+            <input type="number" id="qty-{{ p.id }}" value="0" min="0" max="99"
+                   oninput="onQtyChange({{ p.id }})" />
+            <button type="button" onclick="changeQty({{ p.id }}, 1)">+</button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+
+    <!-- Custom Items -->
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold d-flex align-items-center gap-2">
+        <i class="bi bi-plus-circle text-muted"></i> Custom Items
+        <span class="text-muted fw-normal small ms-auto">Items not in the list above</span>
+      </div>
+      <div class="card-body p-0">
+
+        <!-- Dynamically rendered custom item rows -->
+        <div id="custom-item-list"></div>
+
+        <!-- Inline add form — hidden until button clicked -->
+        <div id="custom-add-form" class="p-3 border-top" style="display:none">
+          <div class="row g-2 mb-2">
+            <div class="col-sm-6">
+              <label class="form-label small text-muted mb-1">
+                Item name <span class="text-danger">*</span>
+              </label>
+              <input type="text" class="form-control form-control-sm" id="new-item-name"
+                     placeholder="e.g. Disinfectant concentrate" />
+            </div>
+            <div class="col-sm-2">
+              <label class="form-label small text-muted mb-1">
+                Qty <span class="text-danger">*</span>
+              </label>
+              <input type="number" class="form-control form-control-sm text-center"
+                     id="new-item-qty" placeholder="0" min="1" max="99" />
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small text-muted mb-1">
+                Notes <span class="text-muted fw-normal">(optional)</span>
+              </label>
+              <input type="text" class="form-control form-control-sm"
+                     id="new-item-notes" placeholder="e.g. gallon size" />
+            </div>
+          </div>
+          <div class="d-flex gap-2 mt-1">
+            <button class="btn btn-dark btn-sm px-3" onclick="saveCustomItem()">
+              <i class="bi bi-plus me-1"></i> Add Item
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" onclick="hideAddForm()">
+              Cancel
+            </button>
+          </div>
+          <div id="custom-form-error" class="text-danger small mt-2" style="display:none"></div>
+        </div>
+
+        <!-- Trigger button -->
+        <div class="p-3" id="custom-add-trigger">
+          <button class="btn btn-outline-secondary btn-sm" onclick="showAddForm()">
+            <i class="bi bi-plus me-1"></i> Add custom item
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="d-flex align-items-center gap-3 mb-5">
+      <button class="btn btn-dark px-4" onclick="goToReview()">
+        Review Order <i class="bi bi-arrow-right ms-1"></i>
+      </button>
+      <span class="text-muted small" id="form-item-count"></span>
+    </div>
+
+  </div>
+
+
+  <!-- ══════════════════════════════════════════
+       PAGE 3 — Review
+  ══════════════════════════════════════════════ -->
+  <div class="page" id="page-review">
+
+    <div class="d-flex align-items-center gap-3 mb-4">
+      <button class="btn btn-outline-secondary btn-sm" onclick="showPage('page-form')">
+        <i class="bi bi-arrow-left"></i>
+      </button>
+      <h5 class="fw-bold mb-0">Review Order</h5>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-3">Salon</h6>
+        <div class="row g-2 small">
+          <div class="col-4 text-muted">Salon</div>
+          <div class="col-8 fw-semibold" id="rv-salon-name">—</div>
+          <div class="col-4 text-muted">Store ID</div>
+          <div class="col-8" id="rv-salon-id">—</div>
+          <div class="col-4 text-muted">Address</div>
+          <div class="col-8 text-muted" id="rv-salon-addr">—</div>
+          <div class="col-4 text-muted">Submitted</div>
+          <div class="col-8" id="rv-date">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-3">Order Items</h6>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Item</th>
+                <th>Category</th>
+                <th>Vendor</th>
+                <th class="text-center">Qty</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="review-tbody"></tbody>
+            <tfoot>
+              <tr class="fw-bold table-light">
+                <td colspan="3">Total quantity</td>
+                <td class="text-center" id="rv-total-count">—</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-3">Submitted By</h6>
+        <label class="form-label small text-muted mb-1">
+          Your name <span class="text-danger">*</span>
+        </label>
+        <input type="text" class="form-control form-control-sm" id="submitted-by"
+               placeholder="e.g. Jane Smith" style="max-width:320px" />
+        <div class="form-text small">So the GM knows who to follow up with about this order.</div>
+      </div>
+    </div>
+
+    <div id="review-error" class="alert alert-danger" style="display:none"></div>
+
+    <div class="d-flex gap-2 mb-5">
+      <button class="btn btn-outline-secondary" onclick="showPage('page-form')">
+        <i class="bi bi-pencil me-1"></i> Edit Order
+      </button>
+      <button class="btn btn-dark px-4" id="submit-btn" onclick="submitOrder()">
+        Submit Order <i class="bi bi-send ms-1"></i>
+      </button>
+    </div>
+
+  </div>
+
+
+  <!-- ══════════════════════════════════════════
+       PAGE 4 — Confirmation
+  ══════════════════════════════════════════════ -->
+  <div class="page" id="page-confirm">
+    <div class="row justify-content-center">
+      <div class="col-lg-6 text-center">
+
+        <div class="mb-4 mt-3">
+          <span style="font-size:3rem">✅</span>
+          <h4 class="fw-bold mt-3">Order Submitted</h4>
+          <p class="text-muted">Your supply order has been sent to the GM for review.</p>
+        </div>
+
+        <div class="card border-0 shadow-sm text-start mb-4">
+          <div class="card-body">
+            <div class="row g-2 small">
+              <div class="col-5 text-muted">Order Reference</div>
+              <div class="col-7 fw-semibold" id="c-ref">—</div>
+              <div class="col-5 text-muted">Salon</div>
+              <div class="col-7" id="c-salon">—</div>
+              <div class="col-5 text-muted">Store ID</div>
+              <div class="col-7" id="c-store-id">—</div>
+              <div class="col-5 text-muted">Line Items</div>
+              <div class="col-7" id="c-items">—</div>
+              <div class="col-5 text-muted">Submitted</div>
+              <div class="col-7" id="c-date">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert alert-secondary text-start small mb-4">
+          <i class="bi bi-info-circle me-1"></i>
+          The GM will receive a CSV of this order and will process it with the store's vendors.
+        </div>
+
+        <div class="d-flex gap-2 justify-content-center">
+          <button class="btn btn-outline-secondary btn-sm" onclick="downloadCSV()">
+            <i class="bi bi-download me-1"></i> Download CSV
+          </button>
+          <button class="btn btn-dark btn-sm" onclick="startNewOrder()">
+            Place Another Order
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index:1100">
+  <div id="toast" class="toast align-items-center text-white bg-danger border-0" role="alert">
+    <div class="d-flex">
+      <div class="toast-body" id="toast-msg">Error.</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+const PRODUCTS = {{ products | tojson }};
+
+let selectedStore   = null;
+let lastOrderData   = null;
+let customItems     = [];
+let customIdCounter = 0;
+
+// ── Restore salon ──────────────────────────────────────────────────────────────
+const savedStore = sessionStorage.getItem("supply_salon");
+if (savedStore) {
+  try { const s = JSON.parse(savedStore); selectStore(s.id, s.name, s.address, false); }
+  catch (_) {}
+}
+
+// Remember the submitter's name for repeat orders in the same session
+const savedBy = sessionStorage.getItem("supply_submitted_by");
+if (savedBy) {
+  document.addEventListener("DOMContentLoaded", () => {
+    const el = document.getElementById("submitted-by");
+    if (el) el.value = savedBy;
+  });
+}
+
+// ── Store selection ────────────────────────────────────────────────────────────
+function selectStore(id, name, address, save = true) {
+  document.querySelectorAll(".store-option").forEach(el => el.classList.remove("selected"));
+  selectedStore = { id, name, address };
+  const card = document.getElementById("store-card-" + id);
+  if (card) card.classList.add("selected");
+  document.getElementById("btn-continue").disabled = false;
+  if (save) sessionStorage.setItem("supply_salon", JSON.stringify(selectedStore));
+}
+
+// ── Qty stepper ────────────────────────────────────────────────────────────────
+function changeQty(id, delta) {
+  const el = document.getElementById("qty-" + id);
+  if (!el) return;
+  el.value = Math.max(0, Math.min(99, (parseInt(el.value) || 0) + delta));
+  onQtyChange(id);
+}
+
+function onQtyChange(id) {
+  const el = document.getElementById("qty-" + id);
+  if (!el) return;
+  el.classList.toggle("has-value", (parseInt(el.value) || 0) > 0);
+  updateItemCount();
+}
+
+// ── Custom items ───────────────────────────────────────────────────────────────
+function showAddForm() {
+  document.getElementById("custom-add-form").style.display    = "block";
+  document.getElementById("custom-add-trigger").style.display = "none";
+  document.getElementById("new-item-name").focus();
+}
+
+function hideAddForm() {
+  document.getElementById("custom-add-form").style.display    = "none";
+  document.getElementById("custom-add-trigger").style.display = "block";
+  document.getElementById("new-item-name").value  = "";
+  document.getElementById("new-item-qty").value   = "";
+  document.getElementById("new-item-notes").value = "";
+  document.getElementById("custom-form-error").style.display = "none";
+}
+
+function saveCustomItem() {
+  const name  = document.getElementById("new-item-name").value.trim();
+  const qty   = parseInt(document.getElementById("new-item-qty").value) || 0;
+  const notes = document.getElementById("new-item-notes").value.trim();
+  const errEl = document.getElementById("custom-form-error");
+
+  if (!name) {
+    errEl.textContent = "Item name is required.";
+    errEl.style.display = "block";
+    document.getElementById("new-item-name").focus();
+    return;
+  }
+  if (qty < 1) {
+    errEl.textContent = "Please enter a quantity of at least 1.";
+    errEl.style.display = "block";
+    document.getElementById("new-item-qty").focus();
+    return;
+  }
+
+  customIdCounter++;
+  customItems.push({ id: customIdCounter, name, qty, notes });
+  renderCustomItems();
+  hideAddForm();
+  updateItemCount();
+}
+
+function removeCustomItem(id) {
+  customItems = customItems.filter(i => i.id !== id);
+  renderCustomItems();
+  updateItemCount();
+}
+
+function renderCustomItems() {
+  const list = document.getElementById("custom-item-list");
+  list.innerHTML = customItems.map(item => `
+    <div class="custom-item-row">
+      <div class="custom-item-info">
+        <div class="custom-item-name">${escHtml(item.name)}</div>
+        ${item.notes ? `<div class="custom-item-notes">${escHtml(item.notes)}</div>` : ""}
+      </div>
+      <div class="d-flex align-items-center gap-3 flex-shrink-0">
+        <span class="custom-item-qty">×${item.qty}</span>
+        <button class="btn btn-link text-danger btn-sm p-0"
+                onclick="removeCustomItem(${item.id})" title="Remove item">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+    </div>`).join("");
+}
+
+// Enter key submits the add form
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && document.getElementById("custom-add-form").style.display !== "none") {
+    e.preventDefault();
+    saveCustomItem();
+  }
+});
+
+function escHtml(s) {
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+// ── Collect all order items ────────────────────────────────────────────────────
+function getOrderItems() {
+  const items = [];
+  PRODUCTS.forEach(p => {
+    // Guard: if a product has no rendered input, skip it instead of throwing.
+    // This should no longer happen now that categories render dynamically, but
+    // one missing element previously took down the entire Review step.
+    const el = document.getElementById("qty-" + p.id);
+    if (!el) {
+      console.warn("No quantity input rendered for product", p.id, p.name, "category:", p.category);
+      return;
+    }
+    const v = parseInt(el.value) || 0;
+    if (v > 0) items.push({ ...p, quantity: v, custom: false, notes: "" });
+  });
+  customItems.forEach(ci => items.push({
+    id: "c" + ci.id, name: ci.name, category: "Custom",
+    vendor: "—", quantity: ci.qty, custom: true, notes: ci.notes
+  }));
+  return items;
+}
+
+function updateItemCount() {
+  const n = getOrderItems().length;
+  document.getElementById("form-item-count").textContent =
+    n > 0 ? n + " item" + (n !== 1 ? "s" : "") + " added" : "";
+}
+
+// ── Navigation ─────────────────────────────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  window.scrollTo(0, 0);
+}
+
+function goToForm() {
+  if (!selectedStore) return;
+  document.getElementById("form-heading").textContent = selectedStore.name + " — Supply Order";
+  showPage("page-form");
+}
+
+function goToReview() {
+  const items = getOrderItems();
+  if (items.length === 0) {
+    showToast("Please add at least one item before reviewing.");
+    return;
+  }
+  document.getElementById("rv-salon-name").textContent = selectedStore.name;
+  document.getElementById("rv-salon-id").textContent   = "#" + selectedStore.id;
+  document.getElementById("rv-salon-addr").textContent = selectedStore.address;
+  document.getElementById("rv-date").textContent =
+    new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+  const tbody = document.getElementById("review-tbody");
+  tbody.innerHTML = "";
+  items.forEach(item => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escHtml(item.name)}</td>
+      <td class="text-muted small">${item.category}</td>
+      <td class="text-muted small">${item.vendor}</td>
+      <td class="text-center fw-semibold">${item.quantity}</td>
+      <td class="text-muted small">${item.notes ? escHtml(item.notes) : "—"}</td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById("rv-total-count").textContent =
+    items.reduce((sum, item) => sum + item.quantity, 0);
+  document.getElementById("review-error").style.display = "none";
+  showPage("page-review");
+}
+
+// ── Submit ─────────────────────────────────────────────────────────────────────
+function generateRef() {
+  const d = new Date(), pad = n => String(n).padStart(2, "0");
+  const time = pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return "SO-" + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate())
+       + "-" + time + "-" + rand;
+}
+
+async function submitOrder() {
+  const items = getOrderItems();
+  if (!items.length) return;
+
+  const nameEl      = document.getElementById("submitted-by");
+  const submittedBy = nameEl.value.trim();
+  if (!submittedBy) {
+    const errEl = document.getElementById("review-error");
+    errEl.textContent   = "Please enter your name before submitting.";
+    errEl.style.display = "block";
+    nameEl.focus();
+    return;
+  }
+  sessionStorage.setItem("supply_submitted_by", submittedBy);
+
+  const ref       = generateRef();
+  const now       = new Date();
+  const submitBtn = document.getElementById("submit-btn");
+
+  submitBtn.disabled = true;
+  submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Submitting…';
+  document.getElementById("review-error").style.display = "none";
+
+  try {
+    const res  = await fetch("/api/supply-orders/submit", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ store_id: selectedStore.id, items, ref, submitted_by: submittedBy }),
+    });
+    const data = await res.json();
+
+    if (!res.ok || data.error) {
+      throw new Error(data.error || "Submission failed. Please try again.");
+    }
+
+    lastOrderData = { store: selectedStore, items, ref, submittedAt: now.toISOString() };
+
+    document.getElementById("c-ref").textContent      = ref;
+    document.getElementById("c-salon").textContent    = selectedStore.name;
+    document.getElementById("c-store-id").textContent = "#" + selectedStore.id;
+    document.getElementById("c-items").textContent    =
+      items.length + " line item" + (items.length !== 1 ? "s" : "");
+    document.getElementById("c-date").textContent =
+      now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+    showPage("page-confirm");
+
+  } catch (err) {
+    const errEl = document.getElementById("review-error");
+    errEl.textContent    = err.message;
+    errEl.style.display  = "block";
+    submitBtn.disabled   = false;
+    submitBtn.innerHTML  = 'Submit Order <i class="bi bi-send ms-1"></i>';
+  }
+}
+
+// ── CSV ────────────────────────────────────────────────────────────────────────
+function downloadCSV() {
+  if (!lastOrderData) return;
+  const { store, items, ref, submittedAt } = lastOrderData;
+  const headers = ["order_ref","submitted_at","store_id","store_name","store_address",
+                   "category","item_name","quantity","vendor","custom_item","notes"];
+  const rows = [headers, ...items.map(i => [
+    ref, submittedAt, store.id, store.name, store.address,
+    i.category, i.name, i.quantity, i.vendor,
+    i.custom ? "Yes" : "No", i.notes || ""
+  ])];
+  const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob([csv], { type:"text/csv;charset=utf-8;" }));
+  const a   = Object.assign(document.createElement("a"), { href: url, download: "supply-order-" + ref + ".csv" });
+  a.click(); URL.revokeObjectURL(url);
+}
+
+// ── Reset ──────────────────────────────────────────────────────────────────────
+function startNewOrder() {
+  PRODUCTS.forEach(p => {
+    const el = document.getElementById("qty-" + p.id);
+    if (el) { el.value = 0; el.classList.remove("has-value"); }
+  });
+  customItems = []; customIdCounter = 0;
+  renderCustomItems();
+  hideAddForm();
+  updateItemCount();
+  showPage("page-store");
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  document.getElementById("toast-msg").textContent = msg;
+  new bootstrap.Toast(document.getElementById("toast"), { delay: 3000 }).show();
+}
+</script>
+{% endblock %}

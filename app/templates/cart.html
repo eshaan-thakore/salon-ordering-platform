@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}Cart — Maple Salon Co.{% endblock %}
+
+{% block content %}
+<div class="row">
+
+  <!-- Cart table -->
+  <div class="col-lg-8">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="mb-0 fw-bold">Your Cart</h5>
+      <a href="/catalog" class="btn btn-outline-secondary btn-sm">← Continue Shopping</a>
+    </div>
+
+    <div id="empty-msg" class="text-muted" style="display:none">
+      Your cart is empty. <a href="/catalog">Browse the catalog</a>.
+    </div>
+
+    <div class="table-responsive">
+      <table class="table align-middle" id="cart-table">
+        <thead class="table-light">
+          <tr>
+            <th>Product</th>
+            <th>ID</th>
+            <th>Unit</th>
+            <th class="text-end">Unit Cost</th>
+            <th class="text-center" style="width:110px">Qty</th>
+            <th class="text-end">Line Total</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="cart-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Order summary sidebar -->
+  <div class="col-lg-4">
+    <div class="card shadow-sm sticky-top" style="top:20px">
+      <div class="card-body">
+        <h6 class="fw-bold mb-3">Order Summary</h6>
+
+        <div id="budget-section" style="display:none">
+          <div class="d-flex justify-content-between small text-muted mb-1">
+            <span>Monthly Budget</span>
+            <span id="s-budget">—</span>
+          </div>
+          <div class="d-flex justify-content-between small text-muted mb-1">
+            <span>Already Used</span>
+            <span id="s-used">—</span>
+          </div>
+          <hr class="my-2" />
+        </div>
+
+        <div class="d-flex justify-content-between small mb-1">
+          <span>Cart Total</span>
+          <span id="s-subtotal">$0.00</span>
+        </div>
+        <div class="d-flex justify-content-between small mb-1">
+          <span>Remaining After Order</span>
+          <strong id="s-remaining" class="text-success">—</strong>
+        </div>
+
+        <div id="over-budget-warning" class="alert alert-warning small mt-2 mb-2 py-2" style="display:none">
+          ⚠️ This order exceeds your budget and will require GM approval.
+        </div>
+
+        <hr />
+        <div class="d-flex justify-content-between fw-bold mb-3">
+          <span>Total</span>
+          <span id="s-total">$0.00</span>
+        </div>
+
+        <a href="/checkout" id="checkout-btn" class="btn btn-dark w-100" style="display:none">
+          Proceed to Checkout
+        </a>
+        <p id="checkout-hint" class="text-muted small text-center mt-2 mb-0" style="display:none">
+          Select your salon on the <a href="/catalog">catalog page</a> to see budget details.
+        </p>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let budgetData = null;
+
+  function fmt(n) {
+    return "$" + parseFloat(n || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  const salonId = sessionStorage.getItem("salon_id");
+  if (salonId) {
+    fetch(`/api/salons/${salonId}/budget`)
+      .then(r => r.json())
+      .then(data => {
+        budgetData = data;
+        document.getElementById("budget-section").style.display = "block";
+        document.getElementById("s-budget").textContent = fmt(data.budget_amount);
+        document.getElementById("s-used").textContent   = fmt(data.used_amount);
+        updateSummary();
+      });
+  }
+
+  function updateSummary() {
+    const rows   = document.querySelectorAll("#cart-body tr[data-id]");
+    let subtotal = 0;
+    rows.forEach(row => {
+      const cost = parseFloat(row.dataset.cost);
+      const qty  = parseInt(row.querySelector(".qty-input").value) || 0;
+      const line = cost * qty;
+      row.querySelector(".line-total").textContent = fmt(line);
+      subtotal += line;
+    });
+    document.getElementById("s-subtotal").textContent = fmt(subtotal);
+    document.getElementById("s-total").textContent    = fmt(subtotal);
+    if (budgetData) {
+      const remaining = (budgetData.remaining || budgetData.budget_amount) - subtotal;
+      document.getElementById("s-remaining").textContent = fmt(remaining);
+      document.getElementById("s-remaining").className   = remaining < 0 ? "text-danger fw-bold" : "text-success fw-bold";
+      document.getElementById("over-budget-warning").style.display = remaining < 0 ? "block" : "none";
+    }
+    refreshCartBadge();
+  }
+
+  function loadCart() {
+    fetch("/api/cart").then(r => r.json()).then(cart => {
+      const body  = document.getElementById("cart-body");
+      const items = Object.values(cart);
+      body.innerHTML = "";
+
+      if (items.length === 0) {
+        document.getElementById("empty-msg").style.display    = "block";
+        document.getElementById("cart-table").style.display   = "none";
+        document.getElementById("checkout-btn").style.display = "none";
+        return;
+      }
+
+      document.getElementById("empty-msg").style.display     = "none";
+      document.getElementById("cart-table").style.display    = "table";
+      document.getElementById("checkout-btn").style.display  = "block";
+      document.getElementById("checkout-hint").style.display = salonId ? "none" : "block";
+
+      items.forEach(item => {
+        const tr = document.createElement("tr");
+        tr.dataset.id   = item.id;
+        tr.dataset.cost = item.cost;
+        tr.innerHTML = `
+          <td>${item.product_name}</td>
+          <td class="text-muted small">${item.product_id}</td>
+          <td class="text-muted small">${item.unit_type}</td>
+          <td class="text-end">${fmt(item.cost)}</td>
+          <td class="text-center">
+            <input type="number" class="form-control form-control-sm qty-input text-center"
+                   value="${item.quantity}" min="1" style="width:70px;margin:auto" />
+          </td>
+          <td class="text-end line-total">${fmt(item.cost * item.quantity)}</td>
+          <td class="text-center">
+            <button class="btn btn-link text-danger btn-sm remove-btn" title="Remove">✕</button>
+          </td>
+        `;
+
+        tr.querySelector(".qty-input").addEventListener("change", function () {
+          const qty = parseInt(this.value);
+          if (!qty || qty < 1) { this.value = 1; return; }
+          fetch("/api/cart/update", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({id: item.id, quantity: qty}),
+          }).then(() => updateSummary());
+        });
+
+        tr.querySelector(".remove-btn").addEventListener("click", function () {
+          fetch("/api/cart/remove", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({id: item.id}),
+          }).then(() => { tr.remove(); updateSummary(); checkEmpty(); });
+        });
+
+        body.appendChild(tr);
+      });
+
+      updateSummary();
+    });
+  }
+
+  function checkEmpty() {
+    if (document.querySelectorAll("#cart-body tr[data-id]").length === 0) {
+      document.getElementById("empty-msg").style.display    = "block";
+      document.getElementById("cart-table").style.display   = "none";
+      document.getElementById("checkout-btn").style.display = "none";
+    }
+  }
+
+  loadCart();
+</script>
+{% endblock %}

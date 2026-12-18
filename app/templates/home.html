@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Maple Salon Co. — Home{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 60px auto;">
+
+  <div class="text-center mb-5">
+    <h4 class="fw-bold mb-2">🌿 Maple Salon Co. Ordering</h4>
+    <p class="text-muted">Select the type of order you need to place.</p>
+  </div>
+
+  <div class="row g-4">
+
+    <!-- Product Order -->
+    <div class="col-md-6">
+      <a href="/catalog" class="text-decoration-none">
+        <div class="card shadow-sm h-100 border-0 home-card">
+          <div class="card-body text-center py-5 px-4">
+            <div class="mb-3" style="font-size: 4rem">🛍️</div>
+            <h5 class="fw-bold mb-0">Product Order</h5>
+          </div>
+          <div class="card-footer bg-dark text-white text-center small py-2">
+            Browse Catalog →
+          </div>
+        </div>
+      </a>
+    </div>
+
+    <!-- Supply Order -->
+    <div class="col-md-6">
+      <a href="/supply-order" class="text-decoration-none">
+        <div class="card shadow-sm h-100 border-0 home-card">
+          <div class="card-body text-center py-5 px-4">
+            <div class="mb-3" style="font-size: 4rem">🧴</div>
+            <h5 class="fw-bold mb-0">Supply Order</h5>
+          </div>
+          <div class="card-footer bg-dark text-white text-center small py-2">
+            Start Supply Order →
+          </div>
+        </div>
+      </a>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

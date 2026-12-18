@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Order Confirmed — Maple Salon Co.{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6 text-center">
+
+    <div class="mb-4 mt-3">
+      <span style="font-size:3rem">✅</span>
+      <h4 class="fw-bold mt-3" id="conf-heading">Order Submitted</h4>
+      <p class="text-muted" id="conf-subheading"></p>
+    </div>
+
+    <div class="card shadow-sm text-start mb-4">
+      <div class="card-body">
+        <div class="row g-2 small">
+          <div class="col-6 text-muted">Order Number</div>
+          <div class="col-6 fw-semibold" id="c-id">—</div>
+
+          <div class="col-6 text-muted">Salon</div>
+          <div class="col-6" id="c-salon">—</div>
+
+          <div class="col-6 text-muted">Submitted By</div>
+          <div class="col-6" id="c-creator">—</div>
+
+          <div class="col-6 text-muted">Order Total</div>
+          <div class="col-6 fw-semibold" id="c-total">—</div>
+
+          <div class="col-6 text-muted">Remaining Budget</div>
+          <div class="col-6 fw-semibold" id="c-remaining">—</div>
+
+          <div class="col-6 text-muted">Status</div>
+          <div class="col-6" id="c-status">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pending-notice" class="alert alert-warning text-start small" style="display:none">
+      <strong>Pending GM Approval:</strong> This order exceeded your monthly budget and has been flagged for the general manager to review. You'll be contacted once it's approved.
+    </div>
+
+    <a href="/catalog" class="btn btn-dark">Place Another Order</a>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function fmt(n) {
+    return "$" + parseFloat(n || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  const order = JSON.parse(sessionStorage.getItem("last_order") || "{}");
+
+  if (order.id) {
+    document.getElementById("c-id").textContent        = "#" + order.id;
+    document.getElementById("c-salon").textContent     = order.salon_name + " (#" + order.salon_number + ")";
+    document.getElementById("c-creator").textContent   = order.order_creator_name;
+    document.getElementById("c-total").textContent     = fmt(order.subtotal);
+    document.getElementById("c-remaining").textContent = fmt(order.budget_after_order);
+    document.getElementById("c-status").textContent    = order.status;
+
+    const pending = order.status === "Pending GM Approval";
+    document.getElementById("conf-subheading").textContent = pending
+      ? "Your order has been flagged for GM review."
+      : "Your order has been sent to the general manager.";
+    document.getElementById("pending-notice").style.display = pending ? "block" : "none";
+
+    const remaining = parseFloat(order.budget_after_order || 0);
+    document.getElementById("c-remaining").className = remaining < 0 ? "text-danger fw-semibold" : "text-success fw-semibold";
+  }
+
+  sessionStorage.removeItem("last_order");
+</script>
+{% endblock %}

@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+{% block title %}GM Dashboard — Maple Salon Co. Supply Orders{% endblock %}
+
+{% block content %}
+
+<div style="max-width: 960px; margin: 0 auto;">
+
+  <!-- Header -->
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <h5 class="fw-bold mb-0">Supply Orders</h5>
+      <p class="text-muted small mb-0">All submitted supply orders across all salons.</p>
+    </div>
+    <a href="/" class="btn btn-dark btn-sm">
+      <i class="bi bi-plus me-1"></i> New Order
+    </a>
+  </div>
+
+  <!-- Store filter -->
+  <div class="row g-2 mb-4">
+    <div class="col-md-4">
+      <select id="store-filter" class="form-select form-select-sm" onchange="filterOrders()">
+        <option value="">All Salons</option>
+        {% for store in stores %}
+        <option value="{{ store.id }}">{{ store.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <select id="email-filter" class="form-select form-select-sm" onchange="filterOrders()">
+        <option value="">All Statuses</option>
+        <option value="1">Email Sent</option>
+        <option value="0">Email Pending</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Orders table -->
+  {% if orders %}
+  <div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0" id="orders-table">
+          <thead class="table-light">
+            <tr>
+              <th class="ps-3">Order Ref</th>
+              <th>Salon</th>
+              <th>Submitted</th>
+              <th class="text-center">Items</th>
+              <th class="text-center">Email</th>
+              <th class="text-end pe-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for order in orders %}
+            <tr data-store-id="{{ order['store_id'] }}"
+                data-email-sent="{{ order['email_sent'] }}">
+              <td class="ps-3">
+                <span class="fw-semibold" style="font-family:monospace;font-size:13px">
+                  {{ order['order_ref'] }}
+                </span>
+              </td>
+              <td>
+                <div class="fw-normal">{{ order['store_name'] }}</div>
+                <div class="text-muted" style="font-size:11px">
+                  #{{ order['store_id'] }}
+                </div>
+              </td>
+              <td class="text-muted small">
+                {{ order['submitted_at'][:10] }}
+                <div style="font-size:11px">
+                  {{ order['submitted_at'][11:16] }} UTC
+                </div>
+              </td>
+              <td class="text-center fw-semibold">{{ order['item_count'] }}</td>
+              <td class="text-center">
+                {% if order['email_sent'] %}
+                  <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                    <i class="bi bi-check me-1"></i>Sent
+                  </span>
+                {% else %}
+                  <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25">
+                    <i class="bi bi-clock me-1"></i>Pending
+                  </span>
+                {% endif %}
+              </td>
+              <td class="text-end pe-3">
+                <button class="btn btn-outline-secondary btn-sm me-1"
+                        onclick="viewOrder('{{ order['order_ref'] }}')"
+                        title="View order details">
+                  <i class="bi bi-eye"></i>
+                </button>
+                <a class="btn btn-outline-secondary btn-sm"
+                   href="/admin/supply-orders/{{ order['order_ref'] }}/download"
+                   title="Download Excel">
+                  <i class="bi bi-download"></i>
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Empty state after filtering -->
+  <div id="no-results" class="text-center text-muted py-5" style="display:none">
+    <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+    No orders match the selected filters.
+  </div>
+
+  {% else %}
+  <!-- No orders at all -->
+  <div class="text-center text-muted py-5">
+    <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+    No supply orders have been submitted yet.
+  </div>
+  {% endif %}
+
+</div>
+
+
+<!-- ── Order detail modal ── -->
+<div class="modal fade" id="order-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+
+      <div class="modal-header">
+        <div>
+          <h6 class="modal-title fw-bold mb-0" id="modal-title">Order Details</h6>
+          <p class="text-muted small mb-0" id="modal-subtitle"></p>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+
+        <!-- Salon info -->
+        <div class="row g-2 small mb-4">
+          <div class="col-4 text-muted">Salon</div>
+          <div class="col-8 fw-semibold" id="modal-salon"></div>
+          <div class="col-4 text-muted">Store ID</div>
+          <div class="col-8" id="modal-store-id"></div>
+          <div class="col-4 text-muted">Address</div>
+          <div class="col-8 text-muted" id="modal-address"></div>
+          <div class="col-4 text-muted">Submitted</div>
+          <div class="col-8" id="modal-submitted"></div>
+          <div class="col-4 text-muted">Email sent</div>
+          <div class="col-8" id="modal-email-status"></div>
+        </div>
+
+        <!-- Line items -->
+        <h6 class="fw-semibold mb-2">Order Items</h6>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Item</th>
+                <th>Category</th>
+                <th>Vendor</th>
+                <th class="text-center">Qty</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="modal-items"></tbody>
+            <tfoot>
+              <tr class="table-light fw-bold">
+                <td colspan="3">Total line items</td>
+                <td class="text-center" id="modal-total"></td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- Loading state -->
+        <div id="modal-loading" class="text-center text-muted py-4" style="display:none">
+          <div class="spinner-border spinner-border-sm me-2"></div>Loading…
+        </div>
+
+        <!-- Error state -->
+        <div id="modal-error" class="alert alert-danger" style="display:none"></div>
+
+      </div>
+
+      <div class="modal-footer">
+        <a class="btn btn-outline-secondary btn-sm" id="modal-csv-link" href="#">
+          <i class="bi bi-download me-1"></i> Download Excel
+        </a>
+        <button type="button" class="btn btn-dark btn-sm" data-bs-dismiss="modal">
+          Close
+        </button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+// ── Filter ─────────────────────────────────────────────────────────────────────
+function filterOrders() {
+  const storeVal = document.getElementById("store-filter").value;
+  const emailVal = document.getElementById("email-filter").value;
+  const rows     = document.querySelectorAll("#orders-table tbody tr");
+  let   visible  = 0;
+
+  rows.forEach(row => {
+    const storeMatch = !storeVal || row.dataset.storeId === storeVal;
+    const emailMatch = emailVal === "" || row.dataset.emailSent === emailVal;
+    const show = storeMatch && emailMatch;
+    row.style.display = show ? "" : "none";
+    if (show) visible++;
+  });
+
+  const noResults = document.getElementById("no-results");
+  if (noResults) noResults.style.display = visible === 0 ? "block" : "none";
+}
+
+// ── Order detail modal ─────────────────────────────────────────────────────────
+async function viewOrder(ref) {
+  const modal      = new bootstrap.Modal(document.getElementById("order-modal"));
+  const loadingEl  = document.getElementById("modal-loading");
+  const errorEl    = document.getElementById("modal-error");
+  const itemsEl    = document.getElementById("modal-items");
+
+  // Reset
+  document.getElementById("modal-title").textContent    = ref;
+  document.getElementById("modal-subtitle").textContent = "";
+  document.getElementById("modal-salon").textContent    = "—";
+  document.getElementById("modal-store-id").textContent = "—";
+  document.getElementById("modal-address").textContent  = "—";
+  document.getElementById("modal-submitted").textContent= "—";
+  document.getElementById("modal-email-status").innerHTML = "—";
+  document.getElementById("modal-total").textContent    = "—";
+  document.getElementById("modal-csv-link").href = `/admin/supply-orders/${ref}/download`;
+  itemsEl.innerHTML  = "";
+  errorEl.style.display   = "none";
+  loadingEl.style.display = "block";
+
+  modal.show();
+
+  try {
+    const res  = await fetch(`/api/admin/supply-orders/${ref}`);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Failed to load order.");
+
+    const o = data.order;
+    const items = data.items;
+
+    document.getElementById("modal-subtitle").textContent =
+      o.store_name + " — " + o.submitted_at.slice(0, 10);
+    document.getElementById("modal-salon").textContent     = o.store_name;
+    document.getElementById("modal-store-id").textContent  = "#" + o.store_id;
+    document.getElementById("modal-address").textContent   = o.store_address;
+    document.getElementById("modal-submitted").textContent = o.submitted_at.replace("T", " ").replace("Z", " UTC");
+    document.getElementById("modal-email-status").innerHTML = o.email_sent
+      ? '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25"><i class="bi bi-check me-1"></i>Sent</span>'
+      : '<span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25"><i class="bi bi-clock me-1"></i>Pending</span>';
+
+    itemsEl.innerHTML = items.map(item => `
+      <tr>
+        <td>${esc(item.item_name)}</td>
+        <td class="text-muted small">${esc(item.category)}</td>
+        <td class="text-muted small">${esc(item.vendor)}</td>
+        <td class="text-center fw-semibold">${item.quantity}</td>
+        <td class="text-muted small">${item.notes ? esc(item.notes) : "—"}</td>
+      </tr>`).join("");
+
+    document.getElementById("modal-total").textContent = items.length;
+
+  } catch (err) {
+    errorEl.textContent    = err.message;
+    errorEl.style.display  = "block";
+  } finally {
+    loadingEl.style.display = "none";
+  }
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+</script>
+{% endblock %}

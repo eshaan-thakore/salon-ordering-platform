@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Order #{{ order['id'] }} — GM Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <a href="/admin/orders" class="text-muted text-decoration-none small">← All Orders</a>
+    <h5 class="fw-bold mb-0 mt-1">Order #{{ order['id'] }}</h5>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="/admin/orders/{{ order['id'] }}/download" class="btn btn-outline-dark btn-sm">
+      ⬇ Download CSV
+    </a>
+    <select id="status-select" class="form-select form-select-sm" style="width:auto">
+      {% for st in ["Submitted", "Pending GM Approval", "Approved", "Rejected", "Ordered"] %}
+        <option value="{{ st }}" {% if order['status'] == st %}selected{% endif %}>{{ st }}</option>
+      {% endfor %}
+    </select>
+    <button id="save-status" class="btn btn-dark btn-sm">Save</button>
+  </div>
+</div>
+
+<div class="row g-4">
+
+  <!-- Order info -->
+  <div class="col-md-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-3">Order Details</h6>
+        <table class="table table-sm mb-0">
+          <tr><td class="text-muted">Salon</td>
+              <td class="fw-semibold">{{ order['salon_name'] }} (#{{ order['salon_number'] }})</td></tr>
+          <tr><td class="text-muted">Address</td>
+              <td class="text-muted small">{{ order['salon_address'] }}</td></tr>
+          <tr><td class="text-muted">Submitted By</td>
+              <td>{{ order['order_creator_name'] }}</td></tr>
+          <tr><td class="text-muted">Email</td>
+              <td>{{ order['order_creator_email'] }}</td></tr>
+          <tr><td class="text-muted">Date</td>
+              <td>{{ order['submitted_at'] }}</td></tr>
+          <tr><td class="text-muted">Status</td>
+              <td>
+                {% set status = order['status'] %}
+                {% if status == 'Submitted' %}
+                  <span class="badge bg-success">{{ status }}</span>
+                {% elif status == 'Pending GM Approval' %}
+                  <span class="badge bg-warning text-dark">{{ status }}</span>
+                {% elif status == 'Approved' %}
+                  <span class="badge bg-primary">{{ status }}</span>
+                {% elif status == 'Rejected' %}
+                  <span class="badge bg-danger">{{ status }}</span>
+                {% else %}
+                  <span class="badge bg-secondary">{{ status }}</span>
+                {% endif %}
+              </td></tr>
+          {% if order['notes'] %}
+          <tr><td class="text-muted">Notes</td>
+              <td>{{ order['notes'] }}</td></tr>
+          {% endif %}
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Budget summary -->
+  <div class="col-md-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-3">Budget Impact</h6>
+        <table class="table table-sm mb-0">
+          <tr><td class="text-muted">Monthly Budget</td>
+              <td class="text-end">${{ "%.2f"|format(order['budget_amount']) }}</td></tr>
+          <tr><td class="text-muted">Remaining Before Order</td>
+              <td class="text-end">${{ "%.2f"|format(order['budget_before_order']) }}</td></tr>
+          <tr><td class="text-muted">Order Total</td>
+              <td class="text-end fw-semibold">${{ "%.2f"|format(order['subtotal']) }}</td></tr>
+          <tr>
+            <td class="text-muted">Remaining After Order</td>
+            <td class="text-end fw-bold
+              {% if order['budget_after_order'] < 0 %}text-danger{% else %}text-success{% endif %}">
+              ${{ "%.2f"|format(order['budget_after_order']) }}
+            </td>
+          </tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Order items -->
+<div class="card shadow-sm mt-4">
+  <div class="card-body">
+    <h6 class="fw-semibold mb-3">Order Items ({{ items|length }})</h6>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Product</th>
+            <th>ID</th>
+            <th>Category</th>
+            <th>Unit</th>
+            <th class="text-center">Qty</th>
+            <th class="text-end">Unit Cost</th>
+            <th class="text-end">Line Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td>{{ item['product_name_snapshot'] }}</td>
+            <td class="text-muted small">{{ item['product_id'] }}</td>
+            <td class="text-muted small">{{ item['category_snapshot'] }}</td>
+            <td class="text-muted small">{{ item['unit_type_snapshot'] }}</td>
+            <td class="text-center">{{ item['quantity'] }}</td>
+            <td class="text-end">${{ "%.2f"|format(item['unit_cost_snapshot']) }}</td>
+            <td class="text-end fw-semibold">${{ "%.2f"|format(item['line_total']) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="fw-bold">
+            <td colspan="6" class="text-end">Order Total</td>
+            <td class="text-end">${{ "%.2f"|format(order['subtotal']) }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Status update toast -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index:1100">
+  <div id="status-toast" class="toast align-items-center text-white bg-success border-0" role="alert">
+    <div class="d-flex">
+      <div class="toast-body" id="status-toast-msg">Status updated.</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("save-status").addEventListener("click", function () {
+    const status = document.getElementById("status-select").value;
+    fetch(`/admin/orders/{{ order['id'] }}/status`, {
+      method:  "POST",
+      headers: {"Content-Type": "application/json"},
+      body:    JSON.stringify({status}),
+    })
+    .then(r => r.json())
+    .then(data => {
+      const msg   = data.error || `Status updated to "${data.status}".`;
+      const toast = document.getElementById("status-toast");
+      document.getElementById("status-toast-msg").textContent = msg;
+      toast.classList.toggle("bg-danger",  !!data.error);
+      toast.classList.toggle("bg-success", !data.error);
+      new bootstrap.Toast(toast, {delay: 3000}).show();
+    });
+  });
+</script>
+{% endblock %}

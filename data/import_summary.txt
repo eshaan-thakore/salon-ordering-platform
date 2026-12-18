@@ -1,0 +1,34 @@
+=======================================================
+  Maple Salon Co. — Catalog Import Summary
+=======================================================
+  Source file    : sample_supplier_catalog.xlsx
+  Raw products   : 55
+  Exact dupes    : 3 (removed)
+  Clean products : 52 (written to products.csv)
+
+  Shared product IDs kept (1 IDs, 2 rows):
+  These are different products sharing an ID in the
+  supplier sheet. Managers will see both and pick one.
+
+    ID 3070:
+      row   13 | House Brand Hair Care               | $   6.58 | Color Care Shampoo 10oz
+      row   63 | Marketing and Gear                  | $   7.25 | Detangling Brush
+
+  Products by category (7 categories):
+      13  House Brand Hair Care
+       8  Salon Supplies
+       8  Tools and Blades
+       7  Men's Styling
+       7  Styling and Finishing
+       5  Marketing and Gear
+       4  Disinfectants and Cleaners
+
+  Exact duplicates removed:
+    row   60 | ID 3021         | Daily Moisture Conditioner 2oz
+    row   61 | ID 3028         | Daily Moisture Conditioner 10oz
+    row   62 | ID 3035         | Daily Moisture Conditioner 32oz
+
+  Output files:
+    data/products.csv  — import into database
+    data/removed_dupes.csv    — audit log of dropped rows
+=======================================================

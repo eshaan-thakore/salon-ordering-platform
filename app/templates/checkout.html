@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}Checkout — Maple Salon Co.{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+
+    <h5 class="fw-bold mb-4">Checkout</h5>
+
+    <!-- Warning if no salon was selected -->
+    <div id="no-salon-warning" class="alert alert-warning" style="display:none">
+      ⚠️ No salon selected. <a href="/catalog">Go back to the catalog</a> and select your salon before checking out.
+    </div>
+
+    <!-- Order creator form -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-3">Your Information</h6>
+        <div class="mb-3">
+          <label class="form-label">Salon</label>
+          <input id="salon-name" type="text" class="form-control" readonly />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Salon Number</label>
+          <input id="salon-number" type="text" class="form-control" readonly />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Your Name <span class="text-danger">*</span></label>
+          <input id="creator-name" type="text" class="form-control" placeholder="First and last name" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Your Email <span class="text-danger">*</span></label>
+          <input id="creator-email" type="email" class="form-control" placeholder="you@example.com" />
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Notes <span class="text-muted small">(optional)</span></label>
+          <textarea id="notes" class="form-control" rows="2" placeholder="Any special instructions…"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- Order review -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-3">Order Review</h6>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Product</th>
+                <th>ID</th>
+                <th class="text-center">Qty</th>
+                <th class="text-end">Unit Cost</th>
+                <th class="text-end">Line Total</th>
+              </tr>
+            </thead>
+            <tbody id="review-body"></tbody>
+            <tfoot>
+              <tr class="fw-bold">
+                <td colspan="4" class="text-end">Order Total</td>
+                <td class="text-end" id="review-total">$0.00</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Budget summary -->
+    <div class="card shadow-sm mb-4" id="budget-card" style="display:none">
+      <div class="card-body">
+        <h6 class="fw-semibold mb-3">Budget Summary</h6>
+        <div class="d-flex justify-content-between small mb-1">
+          <span>Monthly Budget</span><span id="ck-budget">—</span>
+        </div>
+        <div class="d-flex justify-content-between small mb-1">
+          <span>Already Used</span><span id="ck-used">—</span>
+        </div>
+        <div class="d-flex justify-content-between small mb-1">
+          <span>This Order</span><span id="ck-order">—</span>
+        </div>
+        <hr class="my-2" />
+        <div class="d-flex justify-content-between fw-bold">
+          <span>Remaining After Order</span>
+          <span id="ck-remaining" class="text-success">—</span>
+        </div>
+        <div id="ck-warning" class="alert alert-warning small mt-3 mb-0 py-2" style="display:none">
+          ⚠️ This order exceeds your budget. It will be submitted as <strong>Pending GM Approval</strong>.
+        </div>
+      </div>
+    </div>
+
+    <!-- Error alert -->
+    <div id="submit-error" class="alert alert-danger" style="display:none"></div>
+
+    <!-- Submit -->
+    <button id="submit-btn" class="btn btn-dark w-100 py-2">Submit Order</button>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const salonDbId = sessionStorage.getItem("salon_id");
+
+  function fmt(n) {
+    return "$" + parseFloat(n || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  // Fetch both cart and budget at the same time, render only when both are ready
+  const cartPromet   = fetch("/api/cart").then(r => r.json());
+  const budgetPromise = salonDbId
+    ? fetch(`/api/salons/${salonDbId}/budget`).then(r => r.json())
+    : Promise.resolve(null);
+
+  let cartData   = {};
+  let budgetData = null;
+
+  Promise.all([cartPromet, budgetPromise]).then(([cart, budget]) => {
+    cartData   = cart;
+    budgetData = budget;
+
+    // ── No salon warning ─────────────────────────────────
+    if (!salonDbId) {
+      document.getElementById("no-salon-warning").style.display = "block";
+      document.getElementById("submit-btn").disabled = true;
+    }
+
+    // ── Salon info ───────────────────────────────────────
+    if (budget) {
+      document.getElementById("salon-name").value   = budget.salon_name;
+      document.getElementById("salon-number").value = budget.salon_number;
+      document.getElementById("budget-card").style.display = "block";
+      document.getElementById("ck-budget").textContent = fmt(budget.budget_amount);
+      document.getElementById("ck-used").textContent   = fmt(budget.used_amount);
+    }
+
+    // ── Order review table ───────────────────────────────
+    const body   = document.getElementById("review-body");
+    const items  = Object.values(cart);
+    let subtotal = 0;
+
+    if (items.length === 0) {
+      body.innerHTML = `<tr><td colspan="5" class="text-muted text-center py-3">
+        Your cart is empty. <a href="/catalog">Go back to catalog</a>.
+      </td></tr>`;
+    } else {
+      items.forEach(item => {
+        const line = item.cost * item.quantity;
+        subtotal  += line;
+        const tr   = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${item.product_name}</td>
+          <td class="text-muted small">${item.product_id}</td>
+          <td class="text-center">${item.quantity}</td>
+          <td class="text-end">${fmt(item.cost)}</td>
+          <td class="text-end">${fmt(line)}</td>
+        `;
+        body.appendChild(tr);
+      });
+    }
+
+    document.getElementById("review-total").textContent = fmt(subtotal);
+    document.getElementById("ck-order").textContent     = fmt(subtotal);
+
+    // ── Budget preview ───────────────────────────────────
+    if (budget) {
+      const remaining = (budget.remaining || budget.budget_amount) - subtotal;
+      document.getElementById("ck-remaining").textContent = fmt(remaining);
+      document.getElementById("ck-remaining").className   = remaining < 0 ? "text-danger fw-bold" : "text-success fw-bold";
+      document.getElementById("ck-warning").style.display = remaining < 0 ? "block" : "none";
+    }
+  });
+
+  // Submit
+  document.getElementById("submit-btn").addEventListener("click", function () {
+    const name  = document.getElementById("creator-name").value.trim();
+    const email = document.getElementById("creator-email").value.trim();
+    const notes = document.getElementById("notes").value.trim();
+    const err   = document.getElementById("submit-error");
+
+    if (!name || !email) {
+      err.textContent = "Please enter your name and email before submitting.";
+      err.style.display = "block";
+      return;
+    }
+    err.style.display = "none";
+    this.disabled = true;
+    this.textContent = "Submitting…";
+
+    fetch("/api/orders/submit", {
+      method:  "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        salon_id:            salonDbId,
+        order_creator_name:  name,
+        order_creator_email: email,
+        notes:               notes,
+        cart:                cartData,
+      }),
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        err.textContent   = data.error;
+        err.style.display = "block";
+        this.disabled     = false;
+        this.textContent  = "Submit Order";
+        return;
+      }
+      // Store order details for confirmation page
+      sessionStorage.setItem("last_order", JSON.stringify(data));
+      fetch("/api/cart/clear", {method: "POST"}).then(() => {
+        window.location.href = "/confirmation";
+      });
+    })
+    .catch(() => {
+      err.textContent   = "Something went wrong. Please try again.";
+      err.style.display = "block";
+      this.disabled     = false;
+      this.textContent  = "Submit Order";
+    });
+  });
+</script>
+{% endblock %}

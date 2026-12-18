@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% block title %}Orders — GM Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h5 class="fw-bold mb-0">GM Order Dashboard</h5>
+</div>
+
+<!-- Filters (apply to both tables) -->
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold">Salon</label>
+        <select id="f-salon" class="form-select form-select-sm">
+          <option value="">All Salons</option>
+          {% for s in salons %}
+            <option value="{{ s['id'] }}">{{ s['salon_name'] }} (#{{ s['salon_number'] }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold">Status</label>
+        <select id="f-status" class="form-select form-select-sm">
+          <option value="">All Statuses</option>
+          {% for st in statuses %}
+            <option value="{{ st }}">{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold">From</label>
+        <input id="f-from" type="date" class="form-control form-control-sm" />
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold">To</label>
+        <input id="f-to" type="date" class="form-control form-control-sm" />
+      </div>
+      <div class="col-md-2">
+        <button id="clear-filters" class="btn btn-outline-secondary btn-sm w-100">Clear</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Product orders ───────────────────────────────────────────────────────── -->
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <h6 class="fw-semibold mb-0">
+    <i class="bi bi-box-seam text-muted me-1"></i> Product Orders
+  </h6>
+  <span class="badge bg-dark" id="product-count">—</span>
+</div>
+
+<div class="card shadow-sm mb-5">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-dark">
+        <tr>
+          <th>#</th>
+          <th>Date</th>
+          <th>Salon</th>
+          <th>Submitted By</th>
+          <th class="text-end">Order Total</th>
+          <th class="text-end">Remaining Budget</th>
+          <th class="text-center">Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="orders-body">
+        <tr><td colspan="8" class="text-center text-muted py-4">Loading orders…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ── Supply orders ────────────────────────────────────────────────────────── -->
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <h6 class="fw-semibold mb-0">
+    <i class="bi bi-bag text-muted me-1"></i> Supply Orders
+  </h6>
+  <span class="badge bg-dark" id="supply-count">—</span>
+</div>
+
+<div class="card shadow-sm mb-5">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-dark">
+        <tr>
+          <th>#</th>
+          <th>Date</th>
+          <th>Salon</th>
+          <th>Submitted By</th>
+          <th class="text-end">Line Items</th>
+          <th class="text-end">Vendors</th>
+          <th class="text-center">Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="supply-body">
+        <tr><td colspan="8" class="text-center text-muted py-4">Loading orders…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Supply order detail modal -->
+<div class="modal fade" id="supply-modal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h6 class="modal-title fw-bold mb-0" id="sm-title">Supply Order</h6>
+          <div class="text-muted small font-monospace" id="sm-ref">—</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2 small mb-4">
+          <div class="col-4 text-muted">Salon</div>
+          <div class="col-8 fw-semibold" id="sm-salon">—</div>
+          <div class="col-4 text-muted">Address</div>
+          <div class="col-8 text-muted" id="sm-address">—</div>
+          <div class="col-4 text-muted">Submitted By</div>
+          <div class="col-8" id="sm-by">—</div>
+          <div class="col-4 text-muted">Submitted</div>
+          <div class="col-8" id="sm-date">—</div>
+          <div class="col-4 text-muted">Email Sent</div>
+          <div class="col-8" id="sm-email">—</div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Item</th>
+                <th>Category</th>
+                <th>Vendor</th>
+                <th class="text-center">Qty</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="sm-items"></tbody>
+            <tfoot>
+              <tr class="fw-bold table-light">
+                <td colspan="3">Total quantity</td>
+                <td class="text-center" id="sm-total">—</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div id="sm-error" class="alert alert-danger mt-3 mb-0" style="display:none"></div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <div class="d-flex align-items-center gap-2">
+          <label class="form-label small fw-semibold mb-0">Status</label>
+          <select id="sm-status" class="form-select form-select-sm" style="width:auto">
+            {% for st in statuses %}
+              <option value="{{ st }}">{{ st }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <a href="#" id="sm-download" class="btn btn-sm btn-outline-dark">
+          <i class="bi bi-download me-1"></i> Download XLSX
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let currentRef = null;
+
+  function fmt(n) {
+    return "$" + parseFloat(n || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function statusBadge(status) {
+    const map = {
+      "Submitted":           "bg-success",
+      "Pending GM Approval": "bg-warning text-dark",
+      "Approved":            "bg-primary",
+      "Rejected":            "bg-danger",
+      "Ordered":             "bg-secondary",
+    };
+    return `<span class="badge ${map[status] || 'bg-secondary'}">${esc(status)}</span>`;
+  }
+
+  function vendorBadges(vendors, hasCustom) {
+    const parts = (vendors || []).map(v =>
+      `<span class="badge bg-light text-dark border">${esc(v)}</span>`);
+    if (hasCustom) {
+      parts.push(`<span class="badge bg-light text-muted border fst-italic">Custom</span>`);
+    }
+    return parts.length ? parts.join(" ") : `<span class="text-muted">—</span>`;
+  }
+
+  function currentParams() {
+    const params = new URLSearchParams();
+    const salon  = document.getElementById("f-salon").value;
+    const status = document.getElementById("f-status").value;
+    const from   = document.getElementById("f-from").value;
+    const to     = document.getElementById("f-to").value;
+
+    if (salon)  params.set("salon_id",  salon);
+    if (status) params.set("status",    status);
+    if (from)   params.set("date_from", from);
+    if (to)     params.set("date_to",   to);
+    return params;
+  }
+
+  // ── Product orders ─────────────────────────────────────────────────────────
+  function loadProductOrders() {
+    fetch(`/admin/api/orders?${currentParams()}`)
+      .then(r => r.json())
+      .then(orders => {
+        const body = document.getElementById("orders-body");
+        document.getElementById("product-count").textContent =
+          `${orders.length} order${orders.length !== 1 ? "s" : ""}`;
+
+        if (orders.length === 0) {
+          body.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">No product orders found.</td></tr>`;
+          return;
+        }
+
+        body.innerHTML = "";
+        orders.forEach(o => {
+          const remaining = parseFloat(o.budget_after_order || 0);
+          const remClass  = remaining < 0 ? "text-danger fw-semibold" : "text-success";
+          const date      = o.submitted_at ? o.submitted_at.slice(0, 10) : "—";
+          const tr        = document.createElement("tr");
+          tr.innerHTML = `
+            <td class="text-muted small">#${o.id}</td>
+            <td class="small">${date}</td>
+            <td>${esc(o.salon_name)} <span class="text-muted small">#${esc(o.salon_number)}</span></td>
+            <td class="small">${esc(o.order_creator_name)}</td>
+            <td class="text-end fw-semibold">${fmt(o.subtotal)}</td>
+            <td class="text-end ${remClass}">${fmt(remaining)}</td>
+            <td class="text-center">${statusBadge(o.status)}</td>
+            <td class="text-end">
+              <a href="/admin/orders/${o.id}" class="btn btn-sm btn-outline-dark">View</a>
+            </td>
+          `;
+          body.appendChild(tr);
+        });
+      })
+      .catch(() => {
+        document.getElementById("orders-body").innerHTML =
+          `<tr><td colspan="8" class="text-center text-danger py-4">Could not load product orders.</td></tr>`;
+      });
+  }
+
+  // ── Supply orders ──────────────────────────────────────────────────────────
+  function loadSupplyOrders() {
+    fetch(`/api/admin/supply-orders?${currentParams()}`)
+      .then(r => r.json())
+      .then(orders => {
+        const body = document.getElementById("supply-body");
+        document.getElementById("supply-count").textContent =
+          `${orders.length} order${orders.length !== 1 ? "s" : ""}`;
+
+        if (orders.length === 0) {
+          body.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">No supply orders found.</td></tr>`;
+          return;
+        }
+
+        body.innerHTML = "";
+        orders.forEach(o => {
+          const date = o.submitted_at ? o.submitted_at.slice(0, 10) : "—";
+          const tr   = document.createElement("tr");
+          tr.innerHTML = `
+            <td class="text-muted small">#${o.id}</td>
+            <td class="small">${date}</td>
+            <td>${esc(o.store_name)} <span class="text-muted small">#${esc(o.store_id)}</span></td>
+            <td class="small">${esc(o.submitted_by) || '<span class="text-muted">—</span>'}</td>
+            <td class="text-end fw-semibold">${o.item_count}</td>
+            <td class="text-end">${vendorBadges(o.vendors, o.has_custom)}</td>
+            <td class="text-center">${statusBadge(o.status)}</td>
+            <td class="text-end">
+              <button class="btn btn-sm btn-outline-dark"
+                      onclick="openSupply('${esc(o.order_ref)}')">View</button>
+            </td>
+          `;
+          body.appendChild(tr);
+        });
+      })
+      .catch(() => {
+        document.getElementById("supply-body").innerHTML =
+          `<tr><td colspan="8" class="text-center text-danger py-4">Could not load supply orders.</td></tr>`;
+      });
+  }
+
+  // ── Supply detail modal ────────────────────────────────────────────────────
+  function openSupply(ref) {
+    currentRef = ref;
+    document.getElementById("sm-error").style.display = "none";
+    document.getElementById("sm-items").innerHTML =
+      `<tr><td colspan="5" class="text-center text-muted py-3">Loading…</td></tr>`;
+
+    const modal = new bootstrap.Modal(document.getElementById("supply-modal"));
+    modal.show();
+
+    fetch(`/api/admin/supply-orders/${encodeURIComponent(ref)}`)
+      .then(r => r.json())
+      .then(data => {
+        if (data.error) throw new Error(data.error);
+        const o = data.order;
+
+        document.getElementById("sm-title").textContent   = o.store_name;
+        document.getElementById("sm-ref").textContent     = o.order_ref;
+        document.getElementById("sm-salon").textContent   = `${o.store_name} (#${o.store_id})`;
+        document.getElementById("sm-address").textContent = o.store_address;
+        document.getElementById("sm-by").textContent      = o.submitted_by || "—";
+        document.getElementById("sm-date").textContent    = (o.submitted_at || "").replace("T", " ").replace("Z", " UTC");
+        document.getElementById("sm-email").innerHTML     = o.email_sent
+          ? `<span class="text-success">Sent</span>`
+          : `<span class="text-muted">Not sent</span>`;
+
+        document.getElementById("sm-status").value   = o.status || "Submitted";
+        document.getElementById("sm-download").href  =
+          `/admin/supply-orders/${encodeURIComponent(o.order_ref)}/download`;
+
+        const tbody = document.getElementById("sm-items");
+        tbody.innerHTML = "";
+        let total = 0;
+        data.items.forEach(i => {
+          total += i.quantity;
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${esc(i.item_name)}${i.custom_item ? ' <span class="badge bg-light text-muted border fst-italic">Custom</span>' : ""}</td>
+            <td class="text-muted small">${esc(i.category)}</td>
+            <td class="text-muted small">${esc(i.vendor)}</td>
+            <td class="text-center fw-semibold">${i.quantity}</td>
+            <td class="text-muted small">${esc(i.notes) || "—"}</td>`;
+          tbody.appendChild(tr);
+        });
+        document.getElementById("sm-total").textContent = total;
+      })
+      .catch(err => {
+        document.getElementById("sm-items").innerHTML = "";
+        const e = document.getElementById("sm-error");
+        e.textContent   = err.message || "Could not load this order.";
+        e.style.display = "block";
+      });
+  }
+
+  document.getElementById("sm-status").addEventListener("change", function () {
+    if (!currentRef) return;
+    const newStatus = this.value;
+    const select    = this;
+    select.disabled = true;
+
+    fetch(`/admin/supply-orders/${encodeURIComponent(currentRef)}/status`, {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ status: newStatus }),
+    })
+      .then(r => r.json())
+      .then(data => {
+        if (data.error) throw new Error(data.error);
+        loadSupplyOrders();
+      })
+      .catch(err => {
+        const e = document.getElementById("sm-error");
+        e.textContent   = err.message || "Could not update status.";
+        e.style.display = "block";
+      })
+      .finally(() => { select.disabled = false; });
+  });
+
+  // ── Filters ────────────────────────────────────────────────────────────────
+  function loadAll() {
+    loadProductOrders();
+    loadSupplyOrders();
+  }
+
+  ["f-salon", "f-status", "f-from", "f-to"].forEach(id => {
+    document.getElementById(id).addEventListener("change", loadAll);
+  });
+
+  document.getElementById("clear-filters").addEventListener("click", () => {
+    ["f-salon", "f-status", "f-from", "f-to"].forEach(id => {
+      document.getElementById(id).value = "";
+    });
+    loadAll();
+  });
+
+  loadAll();
+</script>
+{% endblock %}

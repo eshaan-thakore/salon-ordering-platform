@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}Product Catalog — Maple Salon Co.{% endblock %}
+
+{% block content %}
+
+<!-- Salon selector + budget bar -->
+<div class="row mb-4 align-items-end">
+  <div class="col-md-4">
+    <label class="form-label fw-semibold">Select Your Salon</label>
+    <select id="salon-select" class="form-select">
+      <option value="">— Choose a salon —</option>
+      {% for s in salons %}
+        <option value="{{ s['id'] }}">{{ s['salon_name'] }} (#{{ s['salon_number'] }})</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="col-md-8" id="budget-panel" style="display:none">
+    <div class="d-flex justify-content-between small text-muted mb-1">
+      <span>Monthly Budget: <strong id="b-total">—</strong></span>
+      <span>Used: <strong id="b-used">—</strong></span>
+      <span>Cart: <strong id="b-cart">$0.00</strong></span>
+      <span>Remaining: <strong id="b-remaining">—</strong></span>
+    </div>
+    <div class="progress budget-bar" style="height:10px">
+      <div id="b-bar-used"      class="progress-bar bg-secondary" style="width:0%"></div>
+      <div id="b-bar-cart"      class="progress-bar bg-warning"   style="width:0%"></div>
+      <div id="b-bar-remaining" class="progress-bar bg-success"   style="width:100%"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Search + filters -->
+<div class="row g-2 mb-4">
+  <div class="col-md-5">
+    <input id="search-input" type="text" class="form-control" placeholder="Search by product name or ID…" />
+  </div>
+  <div class="col-md-4">
+    <select id="category-filter" class="form-select">
+      <option value="">All Categories</option>
+      {% for c in categories %}
+        <option value="{{ c['category'] }}">{{ c['category'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <select id="unit-filter" class="form-select">
+      <option value="">All Unit Types</option>
+      {% for u in unit_types %}
+        <option value="{{ u['unit_type'] }}">{{ u['unit_type'] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+</div>
+
+<!-- Results count -->
+<p class="text-muted small mb-2" id="result-count">Search or filter to browse products.</p>
+
+<!-- Product grid -->
+<div id="product-grid" class="row g-3"></div>
+
+<!-- Product card template (hidden, cloned by JS) -->
+<template id="card-template">
+  <div class="col-sm-6 col-lg-4 col-xl-3">
+    <div class="card product-card h-100 shadow-sm">
+      <div class="card-body d-flex flex-column">
+        <span class="badge bg-secondary mb-2 cat-label" style="width:fit-content"></span>
+        <h6 class="card-title prod-name mb-1"></h6>
+        <p class="text-muted small mb-0">ID: <span class="prod-id"></span></p>
+        <p class="text-muted small mb-2">Unit: <span class="prod-unit"></span></p>
+        <p class="fw-bold text-success mb-3 prod-price"></p>
+        <div class="mt-auto d-flex gap-2 align-items-center">
+          <input type="number" class="form-control qty-input" value="1" min="1" style="width:70px" />
+          <button class="btn btn-dark btn-sm flex-grow-1 add-btn">Add to Cart</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- Toast notification -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index:1100">
+  <div id="toast" class="toast align-items-center text-white bg-success border-0" role="alert">
+    <div class="d-flex">
+      <div class="toast-body" id="toast-msg">Added to cart.</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // ── State ────────────────────────────────────────────────
+  let budgetData  = null;
+  let cartTotal   = 0;
+  let searchTimer = null;
+
+  // ── Budget helpers ───────────────────────────────────────
+  function fmt(n) {
+    return "$" + parseFloat(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function loadBudget(salonId) {
+    fetch(`/api/salons/${salonId}/budget`)
+      .then(r => r.json())
+      .then(data => {
+        budgetData = data;
+        document.getElementById("budget-panel").style.display = "block";
+        updateBudgetDisplay();
+      });
+  }
+
+  function updateBudgetDisplay() {
+    if (!budgetData) return;
+    const total     = budgetData.budget_amount;
+    const used      = budgetData.used_amount;
+    const remaining = Math.max(0, budgetData.remaining - cartTotal);
+
+    document.getElementById("b-total").textContent     = fmt(total);
+    document.getElementById("b-used").textContent      = fmt(used);
+    document.getElementById("b-cart").textContent      = fmt(cartTotal);
+    document.getElementById("b-remaining").textContent = fmt(remaining);
+
+    const pUsed      = (used / total) * 100;
+    const pCart      = (cartTotal / total) * 100;
+    const pRemaining = Math.max(0, 100 - pUsed - pCart);
+
+    document.getElementById("b-bar-used").style.width      = pUsed + "%";
+    document.getElementById("b-bar-cart").style.width      = pCart + "%";
+    document.getElementById("b-bar-remaining").style.width = pRemaining + "%";
+  }
+
+  // ── Salon selector ───────────────────────────────────────
+  document.getElementById("salon-select").addEventListener("change", function () {
+    if (this.value) {
+      loadBudget(this.value);
+      sessionStorage.setItem("salon_id", this.value);
+    } else {
+      document.getElementById("budget-panel").style.display = "none";
+      budgetData = null;
+    }
+  });
+
+  // Restore salon selection if returning to page
+  const savedSalon = sessionStorage.getItem("salon_id");
+  if (savedSalon) {
+    document.getElementById("salon-select").value = savedSalon;
+    if (savedSalon) loadBudget(savedSalon);
+  }
+
+  // ── Product search ───────────────────────────────────────
+  function doSearch() {
+    const q        = document.getElementById("search-input").value.trim();
+    const category = document.getElementById("category-filter").value;
+    const unit     = document.getElementById("unit-filter").value;
+
+    if (!q && !category && !unit) {
+      document.getElementById("product-grid").innerHTML = "";
+      document.getElementById("result-count").textContent = "Search or filter to browse products.";
+      return;
+    }
+
+    const params = new URLSearchParams();
+    if (q)        params.set("q", q);
+    if (category) params.set("category", category);
+    if (unit)     params.set("unit_type", unit);
+
+    fetch(`/api/products/search?${params}`)
+      .then(r => r.json())
+      .then(renderProducts);
+  }
+
+  function renderProducts(products) {
+    const grid     = document.getElementById("product-grid");
+    const template = document.getElementById("card-template");
+    grid.innerHTML = "";
+
+    document.getElementById("result-count").textContent =
+      products.length === 0
+        ? "No products found."
+        : `${products.length} product${products.length > 1 ? "s" : ""} found.`;
+
+    products.forEach(p => {
+      const clone = template.content.cloneNode(true);
+      clone.querySelector(".cat-label").textContent  = p.category;
+      clone.querySelector(".prod-name").textContent  = p.product_name;
+      clone.querySelector(".prod-id").textContent    = p.product_id;
+      clone.querySelector(".prod-unit").textContent  = p.unit_type;
+      clone.querySelector(".prod-price").textContent = fmt(p.cost);
+
+      clone.querySelector(".add-btn").addEventListener("click", function () {
+        const qty = parseInt(this.closest(".card-body").querySelector(".qty-input").value) || 1;
+        addToCart(p.id, qty, p.product_name, p.cost);
+      });
+
+      grid.appendChild(clone);
+    });
+  }
+
+  // ── Add to cart ──────────────────────────────────────────
+  function addToCart(id, qty, name, cost) {
+    fetch("/api/cart/add", {
+      method:  "POST",
+      headers: {"Content-Type": "application/json"},
+      body:    JSON.stringify({id, quantity: qty}),
+    })
+    .then(r => r.json())
+    .then(data => {
+      cartTotal += cost * qty;
+      updateBudgetDisplay();
+      refreshCartBadge();
+      showToast(`"${name}" added to cart.`);
+    });
+  }
+
+  function showToast(msg) {
+    document.getElementById("toast-msg").textContent = msg;
+    const toast = new bootstrap.Toast(document.getElementById("toast"), {delay: 2500});
+    toast.show();
+  }
+
+  // ── Wire up search inputs ────────────────────────────────
+  ["search-input", "category-filter", "unit-filter"].forEach(id => {
+    document.getElementById(id).addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(doSearch, 300);
+    });
+  });
+
+  // Sync cart total from session on load
+  fetch("/api/cart").then(r => r.json()).then(cart => {
+    cartTotal = Object.values(cart).reduce((sum, item) => sum + item.cost * item.quantity, 0);
+    updateBudgetDisplay();
+  });
+</script>
+{% endblock %}

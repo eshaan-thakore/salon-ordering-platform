@@ -1,0 +1,53 @@
+product_id,product_name,category,unit_type,cost,active,source_row
+3000,Daily Moisture Shampoo 2oz,House Brand Hair Care,EACH,3.28,True,3
+3007,Daily Moisture Shampoo 10oz,House Brand Hair Care,EACH,4.74,True,4
+3014,Daily Moisture Shampoo 32oz,House Brand Hair Care,EACH,11.65,True,5
+3021,Daily Moisture Conditioner 2oz,House Brand Hair Care,EACH,2.45,True,6
+3028,Daily Moisture Conditioner 10oz,House Brand Hair Care,EACH,11.5,True,7
+3035,Daily Moisture Conditioner 32oz,House Brand Hair Care,EACH,14.06,True,8
+3042,Clarifying Shampoo 10oz,House Brand Hair Care,EACH,12.98,True,9
+3049,Clarifying Shampoo 32oz,House Brand Hair Care,EACH,10.52,True,10
+3056,Tea Tree Shampoo 12oz,House Brand Hair Care,EACH,2.84,True,11
+3063,Tea Tree Shampoo 32oz,House Brand Hair Care,EACH,10.18,True,12
+3070,Color Care Shampoo 10oz,House Brand Hair Care,EACH,6.58,True,13
+3077,Leave-In Spray 5oz,House Brand Hair Care,EACH,9.3,True,14
+3084,Leave-In Spray 10oz,House Brand Hair Care,EACH,4.75,True,15
+3091,Matte Clay 2oz,Men's Styling,EACH,2.4,True,17
+3098,Matte Clay 3oz,Men's Styling,EACH,10.67,True,18
+3105,Shine Pomade 3oz,Men's Styling,EACH,9.68,True,19
+3112,Texture Fiber 3oz,Men's Styling,EACH,6.59,True,20
+3119,Firm Hold Gel 8oz,Men's Styling,EACH,10.1,True,21
+3126,Firm Hold Gel 33oz,Men's Styling,EACH,14.86,True,22
+3133,Beard Oil 1oz,Men's Styling,EACH,2.01,True,23
+3140,Dry Shampoo 2oz,Styling and Finishing,EACH,3.61,True,25
+3147,Dry Shampoo 6oz,Styling and Finishing,EACH,11.13,True,26
+3154,Flexible Hairspray 10oz,Styling and Finishing,EACH,7.73,True,27
+3161,Smoothing Serum 3oz,Styling and Finishing,EACH,5.98,True,28
+3168,Smoothing Serum 5oz,Styling and Finishing,EACH,13.59,True,29
+3175,Volume Mousse 8oz,Styling and Finishing,EACH,7.7,True,30
+3182,Heat Protect Spray 6oz,Styling and Finishing,PACK,8.41,True,31
+3189,Neck Strips - 24pk,Salon Supplies,PACK,8.51,True,33
+3196,White Towels - 12pk,Salon Supplies,PACK,28.03,True,34
+3203,Vinyl Gloves Medium - 100pk,Salon Supplies,PACK,21.7,True,35
+3210,Vinyl Gloves Large - 100pk,Salon Supplies,PACK,26.99,True,36
+3217,Foil Roll 500ft,Salon Supplies,EACH,11.43,True,37
+3224,Disposable Capes - 50pk,Salon Supplies,PACK,19.94,True,38
+3231,Spray Bottle 8oz,Salon Supplies,EACH,13.74,True,39
+3238,Sectioning Clips - 12pk,Salon Supplies,PACK,15.84,True,40
+3245,Barber Disinfectant Concentrate 16oz,Disinfectants and Cleaners,PACK,20.35,True,42
+3252,Clipper Spray 15oz,Disinfectants and Cleaners,EACH,12.38,True,43
+3259,Disinfectant Jar,Disinfectants and Cleaners,PACK,22.08,True,44
+3266,Surface Wipes - 160ct,Disinfectants and Cleaners,PACK,28.4,True,45
+3273,Replacement Clipper Blade #1,Tools and Blades,EACH,27.81,True,47
+3280,Replacement Clipper Blade #2,Tools and Blades,EACH,29.98,True,48
+3287,Trimmer Blade T-Wide,Tools and Blades,EACH,18.78,True,49
+3294,Cutting Shear 5.5in,Tools and Blades,EACH,56.39,True,50
+3301,Thinning Shear 6in,Tools and Blades,EACH,59.47,True,51
+3308,Wide Tooth Comb,Tools and Blades,EACH,5.26,True,52
+3315,Styling Comb (Min 12),Tools and Blades,EACH,6.71,True,53
+3322,Round Brush Medium,Tools and Blades,EACH,5.46,True,54
+3329,Logo Water Bottle (Min 6),Marketing and Gear,EACH,7.14,True,56
+3336,Gift Card Holders - 50pk,Marketing and Gear,PACK,22.53,True,57
+3343,Window Decal Set,Marketing and Gear,EACH,7.97,True,58
+3350,Staff Apron - Black,Marketing and Gear,EACH,8.02,True,59
+3070,Detangling Brush,Marketing and Gear,EACH,7.25,True,63

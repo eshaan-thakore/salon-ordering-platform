@@ -1,0 +1,512 @@
+{% extends "base.html" %}
+{% block title %}Settings — GM Dashboard{% endblock %}
+
+{% block content %}
+<div style="max-width: 900px; margin: 0 auto;">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h5 class="fw-bold mb-0">Settings</h5>
+      <p class="text-muted small mb-0">Manage salon budgets, catalogs, and imports.</p>
+    </div>
+    <a href="/admin/orders" class="btn btn-outline-secondary btn-sm">← Back to Orders</a>
+  </div>
+
+  <!-- ── Price Review (only shown when there are flagged items) ────────── -->
+  {% if price_flags %}
+  <div class="alert alert-warning d-flex align-items-start gap-3 mb-4">
+    <span style="font-size:1.4rem">⚠️</span>
+    <div class="w-100">
+      <strong>Price changes flagged for review</strong>
+      <p class="small mb-2 text-muted">These products had different prices in your last import. Accept to update or dismiss to keep the current price.</p>
+      <table class="table table-sm mb-0 bg-white rounded">
+        <thead class="table-light">
+          <tr>
+            <th>Product</th>
+            <th>ID</th>
+            <th class="text-end">Current</th>
+            <th class="text-end">New</th>
+            <th class="text-end" style="width:180px"></th>
+          </tr>
+        </thead>
+        <tbody id="price-review-body">
+          {% for flag in price_flags %}
+          <tr id="flag-row-{{ flag['id'] }}">
+            <td class="small">{{ flag['product_name'] }}</td>
+            <td class="text-muted small">{{ flag['product_id'] }}</td>
+            <td class="text-end small">${{ "%.2f"|format(flag['current_cost']) }}</td>
+            <td class="text-end small fw-semibold">${{ "%.2f"|format(flag['new_cost']) }}</td>
+            <td class="text-end">
+              <button class="btn btn-success btn-sm me-1"
+                      onclick="resolveFlag({{ flag['id'] }}, 'accept')">Accept</button>
+              <button class="btn btn-outline-secondary btn-sm"
+                      onclick="resolveFlag({{ flag['id'] }}, 'dismiss')">Dismiss</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- ── Salon Budgets ─────────────────────────────────────────────────── -->
+  <h6 class="fw-bold text-uppercase text-muted small mb-2 mt-4">Salon Budgets</h6>
+  <div class="card shadow-sm mb-5">
+    <div class="card-body p-0">
+      <table class="table align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th class="ps-3">Salon</th>
+            <th class="text-center">Store #</th>
+            <th class="text-end">Monthly Budget</th>
+            <th class="text-end pe-3" style="width:120px"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in salons %}
+          <tr data-salon-id="{{ s['id'] }}">
+            <td class="ps-3">{{ s['salon_name'] }}</td>
+            <td class="text-center text-muted small">#{{ s['salon_number'] }}</td>
+            <td class="text-end">
+              <div class="input-group input-group-sm justify-content-end" style="max-width:150px;margin-left:auto">
+                <span class="input-group-text">$</span>
+                <input type="number" class="form-control budget-input text-end"
+                       value="{{ '%.2f'|format(s['budget_amount']) }}" min="0" step="0.01" />
+              </div>
+            </td>
+            <td class="text-end pe-3">
+              <button class="btn btn-dark btn-sm save-budget-btn">Save</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── Import Product Catalog ────────────────────────────────────────── -->
+  <h6 class="fw-bold text-uppercase text-muted small mb-2">Import Product Catalog</h6>
+  <div class="card shadow-sm mb-5">
+    <div class="card-body">
+      <p class="text-muted small mb-3">
+        Upload the supplier's Excel sheet or a CSV to add new products to the catalog.
+        New products are added automatically. Products with changed prices are flagged above for your review.
+      </p>
+      <div class="row g-2 align-items-center">
+        <div class="col">
+          <div class="border rounded p-3 bg-light text-center" id="product-drop-zone"
+               style="cursor:pointer; border-style:dashed !important;">
+            <i class="bi bi-cloud-upload fs-4 text-muted d-block mb-1"></i>
+            <span class="text-muted small">Drag & drop or <strong>click to browse</strong></span>
+            <div class="small text-muted mt-1">Accepts .xlsx, .xls, .csv</div>
+            <input type="file" id="product-import-file" accept=".xlsx,.xls,.csv"
+                   class="d-none" />
+            <div id="product-file-name" class="small fw-semibold text-dark mt-2" style="display:none"></div>
+          </div>
+        </div>
+        <div class="col-auto">
+          <button id="product-import-btn" class="btn btn-dark" disabled>
+            <i class="bi bi-upload me-1"></i> Import
+          </button>
+        </div>
+      </div>
+      <div id="product-import-result" class="mt-3" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- ── Import Supply Items ───────────────────────────────────────────── -->
+  <h6 class="fw-bold text-uppercase text-muted small mb-2">Import Supply Items</h6>
+  <div class="card shadow-sm mb-5">
+    <div class="card-body">
+      <p class="text-muted small mb-1">
+        Upload a CSV or Excel file with columns: <code>name</code>, <code>category</code>, <code>vendor</code>.
+        Existing items are skipped — only new items are added.
+      </p>
+      <a href="#" class="small d-inline-block mb-3" onclick="downloadSupplyTemplate(event)">
+        <i class="bi bi-download me-1"></i> Download CSV template
+      </a>
+      <div class="row g-2 align-items-center">
+        <div class="col">
+          <div class="border rounded p-3 bg-light text-center" id="supply-drop-zone"
+               style="cursor:pointer; border-style:dashed !important;">
+            <i class="bi bi-cloud-upload fs-4 text-muted d-block mb-1"></i>
+            <span class="text-muted small">Drag & drop or <strong>click to browse</strong></span>
+            <div class="small text-muted mt-1">Accepts .xlsx, .xls, .csv</div>
+            <input type="file" id="supply-import-file" accept=".xlsx,.xls,.csv"
+                   class="d-none" />
+            <div id="supply-file-name" class="small fw-semibold text-dark mt-2" style="display:none"></div>
+          </div>
+        </div>
+        <div class="col-auto">
+          <button id="supply-import-btn" class="btn btn-dark" disabled>
+            <i class="bi bi-upload me-1"></i> Import
+          </button>
+        </div>
+      </div>
+      <div id="supply-import-result" class="mt-3" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- ── Supply Items List ─────────────────────────────────────────────── -->
+  <h6 class="fw-bold text-uppercase text-muted small mb-2">Supply Items</h6>
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <div class="row g-2">
+        <div class="col-md-4">
+          <input type="text" id="new-supply-name" class="form-control form-control-sm" placeholder="Item name" />
+        </div>
+        <div class="col-md-3">
+          <input type="text" id="new-supply-category" class="form-control form-control-sm" placeholder="Category" />
+        </div>
+        <div class="col-md-3">
+          <select id="new-supply-vendor" class="form-select form-select-sm">
+            <option value="Warehouse Club">Warehouse Club</option>
+            <option value="Office Store">Office Store</option>
+            <option value="Online">Online</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <button id="add-supply-btn" class="btn btn-dark btn-sm w-100">+ Add Item</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card shadow-sm mb-5">
+    <div class="card-body p-0">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th class="ps-3">Item</th>
+            <th>Category</th>
+            <th>Vendor</th>
+            <th class="text-center">Status</th>
+            <th class="text-end pe-3" style="width:120px"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in supply_items %}
+          <tr data-item-id="{{ item['id'] }}">
+            <td class="ps-3 small">{{ item['name'] }}</td>
+            <td class="text-muted small">{{ item['category'] }}</td>
+            <td class="text-muted small">{{ item['vendor'] }}</td>
+            <td class="text-center">
+              {% if item['active'] %}
+                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Active</span>
+              {% else %}
+                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25">Inactive</span>
+              {% endif %}
+            </td>
+            <td class="text-end pe-3">
+              {% if item['active'] %}
+                <button class="btn btn-outline-danger btn-sm toggle-supply-btn" data-action="deactivate">Deactivate</button>
+              {% else %}
+                <button class="btn btn-outline-success btn-sm toggle-supply-btn" data-action="reactivate">Reactivate</button>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── Product Catalog ───────────────────────────────────────────────── -->
+  <h6 class="fw-bold text-uppercase text-muted small mb-2">Product Catalog — Add / Deactivate</h6>
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <div class="row g-2">
+        <div class="col-md-2">
+          <input type="text" id="new-prod-id" class="form-control form-control-sm" placeholder="Product ID" />
+        </div>
+        <div class="col-md-3">
+          <input type="text" id="new-prod-name" class="form-control form-control-sm" placeholder="Product name" />
+        </div>
+        <div class="col-md-2">
+          <input type="text" id="new-prod-category" class="form-control form-control-sm" placeholder="Category" />
+        </div>
+        <div class="col-md-2">
+          <input type="text" id="new-prod-unit" class="form-control form-control-sm" placeholder="Unit (EACH, PACK)" />
+        </div>
+        <div class="col-md-1">
+          <input type="number" id="new-prod-cost" class="form-control form-control-sm" placeholder="Cost" min="0" step="0.01" />
+        </div>
+        <div class="col-md-2">
+          <button id="add-product-btn" class="btn btn-dark btn-sm w-100">+ Add Product</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card shadow-sm mb-5">
+    <div class="card-body">
+      <p class="text-muted small mb-2">Search to deactivate a product from the catalog.</p>
+      <input type="text" id="prod-search" class="form-control form-control-sm mb-3" placeholder="Search by name or product ID…" />
+      <div id="prod-search-results"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index:1100">
+  <div id="settings-toast" class="toast align-items-center text-white bg-success border-0" role="alert">
+    <div class="d-flex">
+      <div class="toast-body" id="settings-toast-msg">Saved.</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function showToast(msg, isError = false) {
+    const toast = document.getElementById("settings-toast");
+    document.getElementById("settings-toast-msg").textContent = msg;
+    toast.classList.toggle("bg-danger", isError);
+    toast.classList.toggle("bg-success", !isError);
+    new bootstrap.Toast(toast, {delay: 3500}).show();
+  }
+
+  function showResult(elId, result, isError = false) {
+    const el = document.getElementById(elId);
+    el.style.display = "block";
+    if (isError) {
+      el.innerHTML = `<div class="alert alert-danger py-2 small mb-0">${result}</div>`;
+    } else {
+      el.innerHTML = `<div class="alert alert-success py-2 small mb-0">${result}</div>`;
+    }
+  }
+
+  // ── Budget saving ──────────────────────────────────────────────────────
+  document.querySelectorAll(".save-budget-btn").forEach(btn => {
+    btn.addEventListener("click", function () {
+      const row      = this.closest("tr");
+      const salonId  = row.dataset.salonId;
+      const input    = row.querySelector(".budget-input");
+      const newValue = parseFloat(input.value);
+      if (isNaN(newValue) || newValue < 0) { showToast("Invalid budget amount.", true); return; }
+      this.disabled = true; this.textContent = "Saving…";
+      fetch(`/admin/api/salons/${salonId}/budget`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({budget_amount: newValue}),
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.error) { showToast(data.error, true); }
+        else { input.value = data.budget_amount.toFixed(2); showToast(`Budget updated to $${data.budget_amount.toFixed(2)}.`); }
+      })
+      .catch(() => showToast("Failed to update budget.", true))
+      .finally(() => { this.disabled = false; this.textContent = "Save"; });
+    });
+  });
+
+  // ── File drop zone setup ───────────────────────────────────────────────
+  function setupDropZone(zoneId, inputId, nameId, btnId) {
+    const zone  = document.getElementById(zoneId);
+    const input = document.getElementById(inputId);
+    const nameEl = document.getElementById(nameId);
+    const btn   = document.getElementById(btnId);
+
+    zone.addEventListener("click", () => input.click());
+
+    zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("border-dark"); });
+    zone.addEventListener("dragleave", () => zone.classList.remove("border-dark"));
+    zone.addEventListener("drop", e => {
+      e.preventDefault();
+      zone.classList.remove("border-dark");
+      if (e.dataTransfer.files.length) {
+        input.files = e.dataTransfer.files;
+        updateFileName();
+      }
+    });
+
+    input.addEventListener("change", updateFileName);
+
+    function updateFileName() {
+      if (input.files.length) {
+        nameEl.textContent = input.files[0].name;
+        nameEl.style.display = "block";
+        btn.disabled = false;
+      }
+    }
+  }
+
+  setupDropZone("product-drop-zone", "product-import-file", "product-file-name", "product-import-btn");
+  setupDropZone("supply-drop-zone",  "supply-import-file",  "supply-file-name",  "supply-import-btn");
+
+  // ── Product import ─────────────────────────────────────────────────────
+  document.getElementById("product-import-btn").addEventListener("click", function () {
+    const file = document.getElementById("product-import-file").files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    this.disabled = true; this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Importing…';
+    fetch("/admin/import/products", { method: "POST", body: fd })
+      .then(r => r.json())
+      .then(data => {
+        if (data.error) {
+          showResult("product-import-result", data.error, true);
+        } else {
+          let msg = `✅ Done — <strong>${data.added}</strong> new products added, <strong>${data.skipped}</strong> unchanged.`;
+          if (data.flagged > 0) msg += ` <strong>${data.flagged}</strong> price change(s) flagged for review — <a href="/admin/settings">reload page</a> to review them.`;
+          showResult("product-import-result", msg);
+        }
+      })
+      .catch(() => showResult("product-import-result", "Upload failed. Please try again.", true))
+      .finally(() => { this.disabled = false; this.innerHTML = '<i class="bi bi-upload me-1"></i> Import'; });
+  });
+
+  // ── Supply import ──────────────────────────────────────────────────────
+  document.getElementById("supply-import-btn").addEventListener("click", function () {
+    const file = document.getElementById("supply-import-file").files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    this.disabled = true; this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Importing…';
+    fetch("/admin/import/supply", { method: "POST", body: fd })
+      .then(r => r.json())
+      .then(data => {
+        if (data.error) {
+          showResult("supply-import-result", data.error, true);
+        } else {
+          showResult("supply-import-result",
+            `✅ Done — <strong>${data.added}</strong> new items added, <strong>${data.skipped}</strong> already existed.`);
+          if (data.added > 0) setTimeout(() => location.reload(), 1500);
+        }
+      })
+      .catch(() => showResult("supply-import-result", "Upload failed. Please try again.", true))
+      .finally(() => { this.disabled = false; this.innerHTML = '<i class="bi bi-upload me-1"></i> Import'; });
+  });
+
+  // ── Download supply CSV template ───────────────────────────────────────
+  function downloadSupplyTemplate(e) {
+    e.preventDefault();
+    const csv  = "name,category,vendor\nExample Item,General Supplies,Warehouse Club\nAnother Item,Salon Supplies,Online\n";
+    const blob = new Blob([csv], {type: "text/csv"});
+    const a    = document.createElement("a");
+    a.href     = URL.createObjectURL(blob);
+    a.download = "supply_items_template.csv";
+    a.click();
+  }
+
+  // ── Price review ───────────────────────────────────────────────────────
+  function resolveFlag(id, action) {
+    fetch(`/admin/api/price-review/${id}/${action}`, { method: "POST" })
+      .then(r => r.json())
+      .then(data => {
+        if (data.error) { showToast(data.error, true); return; }
+        document.getElementById(`flag-row-${id}`).remove();
+        showToast(action === "accept" ? "Price updated." : "Dismissed.");
+      });
+  }
+
+  // ── Add supply item ────────────────────────────────────────────────────
+  document.getElementById("add-supply-btn").addEventListener("click", function () {
+    const name     = document.getElementById("new-supply-name").value.trim();
+    const category = document.getElementById("new-supply-category").value.trim();
+    const vendor   = document.getElementById("new-supply-vendor").value;
+    if (!name || !category) { showToast("Please enter a name and category.", true); return; }
+    fetch("/admin/api/supply-products/add", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({name, category, vendor}),
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) { showToast(data.error, true); }
+      else { showToast("Supply item added."); setTimeout(() => location.reload(), 800); }
+    });
+  });
+
+  // ── Toggle supply item ─────────────────────────────────────────────────
+  document.querySelectorAll(".toggle-supply-btn").forEach(btn => {
+    btn.addEventListener("click", function () {
+      const row    = this.closest("tr");
+      const itemId = row.dataset.itemId;
+      const action = this.dataset.action;
+      fetch(`/admin/api/supply-products/${itemId}/${action}`, { method: "POST" })
+        .then(r => r.json())
+        .then(data => {
+          if (data.error) { showToast(data.error, true); }
+          else { showToast(data.message); setTimeout(() => location.reload(), 600); }
+        });
+    });
+  });
+
+  // ── Add product ────────────────────────────────────────────────────────
+  document.getElementById("add-product-btn").addEventListener("click", function () {
+    const product_id   = document.getElementById("new-prod-id").value.trim();
+    const product_name = document.getElementById("new-prod-name").value.trim();
+    const category     = document.getElementById("new-prod-category").value.trim();
+    const unit_type    = document.getElementById("new-prod-unit").value.trim();
+    const cost         = document.getElementById("new-prod-cost").value;
+    if (!product_id || !product_name || !category || !unit_type || !cost) {
+      showToast("Please fill in all product fields.", true); return;
+    }
+    fetch("/admin/api/products/add", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({product_id, product_name, category, unit_type, cost}),
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) { showToast(data.error, true); }
+      else {
+        showToast("Product added.");
+        ["new-prod-id","new-prod-name","new-prod-category","new-prod-unit","new-prod-cost"]
+          .forEach(id => document.getElementById(id).value = "");
+      }
+    });
+  });
+
+  // ── Search products to deactivate ──────────────────────────────────────
+  let searchTimer = null;
+  document.getElementById("prod-search").addEventListener("input", function () {
+    clearTimeout(searchTimer);
+    const q = this.value.trim();
+    if (!q) { document.getElementById("prod-search-results").innerHTML = ""; return; }
+    searchTimer = setTimeout(() => {
+      fetch(`/api/products/search?q=${encodeURIComponent(q)}`)
+        .then(r => r.json())
+        .then(renderSearchResults);
+    }, 300);
+  });
+
+  function renderSearchResults(products) {
+    const container = document.getElementById("prod-search-results");
+    if (products.length === 0) {
+      container.innerHTML = '<p class="text-muted small">No products found.</p>';
+      return;
+    }
+    const rows = products.slice(0, 20).map(p => `
+      <tr data-internal-id="${p.id}">
+        <td class="small">${p.product_name}</td>
+        <td class="text-muted small">${p.product_id}</td>
+        <td class="text-muted small">${p.category}</td>
+        <td class="text-end small">$${p.cost.toFixed(2)}</td>
+        <td class="text-end">
+          <button class="btn btn-outline-danger btn-sm deactivate-prod-btn">Deactivate</button>
+        </td>
+      </tr>`).join("");
+
+    container.innerHTML = `
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr><th>Product</th><th>ID</th><th>Category</th><th class="text-end">Cost</th><th></th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+    container.querySelectorAll(".deactivate-prod-btn").forEach(btn => {
+      btn.addEventListener("click", function () {
+        const row = this.closest("tr");
+        fetch(`/admin/api/products/${row.dataset.internalId}/deactivate`, { method: "POST" })
+          .then(r => r.json())
+          .then(data => {
+            if (data.error) { showToast(data.error, true); }
+            else { showToast(data.message); row.remove(); }
+          });
+      });
+    });
+  }
+</script>
+{% endblock %}
